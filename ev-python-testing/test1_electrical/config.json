@@ -1,0 +1,26 @@
+{
+  "product": "AUX_DCDC_REV_A",
+  "test_limits": {
+    "output_voltage": {
+      "lower": 11.5,
+      "upper": 12.5,
+      "nominal": 12.0,
+      "unit": "V"
+    },
+    "efficiency": { 
+      "lower": 85, 
+      "upper": 100, 
+      "unit": "%" 
+    },
+    "input_current": {
+      "lower": 0.1,
+      "upper": 1.2,
+      "unit": "A"
+    }
+  },
+  "instrument": {
+    "driver": "mock",
+    "resource": "SIMULATED",
+    "timeout_ms": 3000
+  }
+}

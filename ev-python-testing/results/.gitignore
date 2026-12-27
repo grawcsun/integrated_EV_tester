@@ -1,0 +1,5 @@
+# Test output is regenerated on every run
+*
+!.gitignore
+ev-python-testing/results/*.csv  
+ev-python-testing/results/*.json
