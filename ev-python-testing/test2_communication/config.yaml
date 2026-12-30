@@ -1,0 +1,16 @@
+communication:
+  transport: tcp
+  host: 127.0.0.1
+  port: 5025
+  timeout_seconds: 2.0
+
+ecu:
+  expected_heartbeat_ms: 100
+  heartbeat_timeout_ms: 300
+
+retry:
+  attempts: 3
+  delay_seconds: 0.2
+
+logging:
+  level: INFO

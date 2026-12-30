@@ -1,2 +1,5 @@
 pyvisa
 pytest
+pyserial
+python-can
+pyyaml
