@@ -125,6 +125,23 @@ ECU (C firmware)  <--- CAN bus --->  PC (Python tester)
 
 There is no real firmware in this project: `simulate_ecu`, `simulate_steady_ecu` and `produce_battery` in `telemetry.py` pretend to be it.
 
+### Why Test 1 uses PyVISA and Test 2 doesn't
+
+They communicate with different kinds of device:
+
+- **Test 1:** a multimeter, which is a lab instrument
+  - Usually connected by USB, LAN or GPIB, through VISA
+  - Uses `pyvisa`, in `test1_electrical/drivers.py`
+- **Test 2:** an ECU, which is a vehicle computer
+  - Connected by TCP, serial or CAN
+  - Uses `socket`, `pyserial` and `python-can`, in `transports.py` and `can_transport.py`
+
+VISA is a standard for lab equipment such as multimeters, oscilloscopes and power supplies. ECUs usually communicate over vehicle networks such as CAN instead, which PyVISA doesn't normally handle.
+
+PyVISA can also use serial ports and plain TCP connections, but Test 2 handles those itself to show what happens underneath (opening, sending, timeouts and closing)
+
+A real EV test setup often uses both at once: PyVISA to control the power supply and multimeter, and `python-can` to listen to the ECU. For example, the voltage the ECU reports over CAN can be compared with what the multimeter measures.
+
 ### When to use a DBC file
 
 A DBC file is a dictionary for CAN messages.
