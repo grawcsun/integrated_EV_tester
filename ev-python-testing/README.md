@@ -102,7 +102,47 @@ python -m pytest -v                           # all tests, simulator not needed
 **Settings and tests**
 
 - `config.yaml`: Values that can be changed, such as the port and timeouts
+- `telemetry.dbc`: Describes the CAN messages: what each ID means and how to turn its bytes into values
+- `telemetry.c`, `telemetry.h`: C version of `telemetry.dbc`, generated with `cantools`; for ECU firmware, not used by the Python code
 - `tests/test_communication.py`: Pytest tests
+
+### Python tester and C firmware
+
+They sit on opposite ends of the CAN bus:
+
+```
+ECU (C firmware)  <--- CAN bus --->  PC (Python tester)
+```
+
+- **C firmware:** the program inside the ECU
+  - Reads sensors, controls things and sends CAN messages
+  - Runs on a small chip, often with very limited memory, and must react on time
+  - Ships with the vehicle
+- **Python tester:** the program that checks the ECU
+  - Receives the messages and looks for faults
+  - Runs on a computer, where small delays are usually fine
+  - Stays in the lab or factory
+
+There is no real firmware in this project: `simulate_ecu`, `simulate_steady_ecu` and `produce_battery` in `telemetry.py` pretend to be it.
+
+### When to use a DBC file
+
+A DBC file is a dictionary for CAN messages.
+
+- **Use one when:**
+  - There are several CAN messages or signals
+  - More than one program or person needs the same definitions, such as the firmware and the tester
+  - The manufacturer or another team provides one
+- **Skip it when:**
+  - It isn't CAN, such as the text commands sent over TCP (`VOLTAGE?`)
+  - It's a quick experiment with one or two messages, where `struct` is simpler
+  - Only the raw bytes matter, such as checking that messages arrive at all
+
+Python reads `telemetry.dbc` directly, using `cantools`. C firmware usually can't, so the file is converted to C code first. To do that, or to update the C files after changing the DBC, run this from `test2_communication`:
+
+```
+python -m cantools generate_c_source telemetry.dbc
+```
 
 ### Concepts
 
@@ -114,6 +154,8 @@ python -m pytest -v                           # all tests, simulator not needed
   - Background only, not used in the code
 - **Blocking/nonblocking:** Control how reads wait
   - Reads block, but only until their timeout
+- **DBC files:** Describe CAN messages in one shared place
+  - `telemetry.dbc`, used by `decode` in `telemetry.py`
 - **Heartbeat:** Regular "I'm still alive" messages; if they stop, the ECU is considered lost
   - `heartbeat.py`, used by `monitor_health` in `telemetry.py`
 - **Timeouts:** Prevent indefinite hangs
