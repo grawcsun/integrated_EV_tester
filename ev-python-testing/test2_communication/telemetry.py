@@ -56,6 +56,7 @@ import struct
 import threading
 import time
 from pathlib import Path
+import cantools
 
 from can_transport import CANTransport
 from transports import CANFrame, InstrumentError, InstrumentTimeout
@@ -107,6 +108,15 @@ FIELDS = ["time_s", "source", "counter", "status", "voltage", "temperature", "fa
 
 BATTERY_ID = 0x180
 BATTERY_LAYOUT = "<HBx"   # voltage x 10 (2 bytes), temperature (1 byte), 1 unused
+
+DBC = cantools.database.load_file(Path(__file__).parent / "telemetry.dbc")
+DecodeError = cantools.database.DecodeError
+
+# experiment with CAN DBC files for decoding CAN frames
+def decode(frame):
+    """Use telemetry.dbc to turn a frame's raw bytes into named values."""
+    message = DBC.get_message_by_frame_id(frame.can_id)
+    return message.decode(frame.data, decode_choices=False, allow_excess=False)
 
 def add_record(records, **record):
     """Add a timestamp and put the record in the shared queue."""
@@ -178,33 +188,33 @@ def receive_battery(transport, stop, records):
             # wait for a battery frame; frames with other IDs are skipped
             frame = transport.receive(BATTERY_ID, timeout=0.2)
             # turn the raw bytes back into numbers
-            raw_voltage, temperature = struct.unpack(BATTERY_LAYOUT, frame.data)
+            values = decode(frame)
         except InstrumentTimeout:
             continue # nothing came, so try again; silence isn't reported
-        except struct.error: # wrong number of bytes
+        except DecodeError: # wrong number of bytes
             add_record(records, source="battery", fault="invalid payload: wrong length")
             continue
         except InstrumentError as exc: # connection problem, so stop listening
             add_record(records, source="battery", fault=f"interface disconnected: {exc}")
             break
         # good frame: undo the x 10 and send it to the logger
-        add_record(records, source="battery", voltage=raw_voltage / 10,
-                   temperature=temperature)
+        add_record(records, source="battery", voltage=round(values["PackVoltage"], 1),
+                   temperature=values["PackTemperature"])
 
 def receive_frames(transport, stop, records):
     """Decode every frame and record its values."""
     while not stop.is_set():
         try:
             frame = transport.receive(TELEMETRY_ID, timeout=0.2)
-            counter, status, millivolts = struct.unpack(LAYOUT, frame.data)
+            values = decode(frame)
         except InstrumentTimeout:
             continue  # the monitor reports silence
-        except struct.error:
+        except DecodeError:
             continue  # the monitor reports bad payloads
         except InstrumentError:
             break  # the monitor reports the disconnect
-        add_record(records, source="receiver", counter=counter,
-                   status=status, voltage=millivolts / 1000)
+        add_record(records, source="receiver", counter=values["Counter"],
+                   status=values["Status"], voltage=round(values["SupplyVoltage"], 3))
 
 
 def monitor_health(transport, stop, records):
@@ -247,8 +257,10 @@ def monitor_health(transport, stop, records):
         # step 3: check the message is usable before trusting it
         # INVALID PAYLOAD: wrong length, so it can't be unpacked
         try:
-            counter, status, millivolts = struct.unpack(LAYOUT, frame.data)
-        except struct.error:
+            values = decode(frame)
+            counter, status = values["Counter"], values["Status"]
+            millivolts = round(values["SupplyVoltage"] * 1000)
+        except DecodeError:
             add_record(records, source="monitor", fault="invalid payload: wrong length")
             continue
         # INVALID PAYLOAD: unpacked, but the values can't be real
